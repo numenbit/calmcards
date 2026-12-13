@@ -1,0 +1,16 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: calmcards-config
+  namespace: calmcards
+  labels:
+    app.kubernetes.io/name: calmcards
+data:
+  DATABASE_URL: "sqlite:////data/calmcards.db"
+  MEDIA_ROOT: "/data/media"
+  CALMCARDS_BIND: "0.0.0.0:5000"
+  GUNICORN_WORKERS: "1"
+  GUNICORN_THREADS: "4"
+  TRUSTED_PROXY_COUNT: "0"
+  ALLOW_INSECURE_COOKIES: "true"
+  PREFERRED_URL_SCHEME: "http"

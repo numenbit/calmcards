@@ -1,0 +1,18 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: calmcards
+  namespace: calmcards
+  labels:
+    app.kubernetes.io/name: calmcards
+spec:
+  type: ClusterIP
+  externalIPs:
+    - "5.78.80.1"
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+      protocol: TCP
+  selector:
+    app.kubernetes.io/name: calmcards

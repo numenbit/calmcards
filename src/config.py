@@ -74,6 +74,18 @@ def get_secret_key():
     return secret_key
 
 
+def get_session_cookie_secure():
+    """Return whether session cookies require HTTPS.
+
+    Fails closed (True) in production unless ALLOW_INSECURE_COOKIES opts in
+    for temporary plain-HTTP deployments (e.g. IP-only access before TLS).
+    """
+    if _is_non_production_environment():
+        return os.environ.get('SESSION_COOKIE_SECURE', 'false').lower() == 'true'
+
+    return os.environ.get('ALLOW_INSECURE_COOKIES', '').strip().lower() not in {'1', 'true', 'yes'}
+
+
 class Config:
     """Base configuration class."""
 
@@ -84,12 +96,8 @@ class Config:
     SESSION_COOKIE_HTTPONLY = True
     # Fail closed: secure cookies are forced on in production so config drift
     # (a dropped env var) can't silently downgrade to plaintext-HTTP cookies.
-    # Only dev/test may opt out, mirroring get_secret_key() above.
-    SESSION_COOKIE_SECURE = (
-        os.environ.get('SESSION_COOKIE_SECURE', 'false').lower() == 'true'
-        if _is_non_production_environment()
-        else True
-    )
+    # Only dev/test (or an explicit ALLOW_INSECURE_COOKIES opt-in) may disable it.
+    SESSION_COOKIE_SECURE = get_session_cookie_secure()
     SESSION_COOKIE_SAMESITE = 'Lax'
 
     SQLALCHEMY_DATABASE_URI = get_database_uri()

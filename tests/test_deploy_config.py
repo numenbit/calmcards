@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from src.config import get_database_uri, get_secret_key
+from src.config import get_database_uri, get_secret_key, get_session_cookie_secure
 from tests.config import isolated_environment
 
 
@@ -113,6 +113,52 @@ def test_tests_can_use_deterministic_secret_key():
     """Tests should not need a real production secret."""
     with env_override(SECRET_KEY=None, TESTING="1", FLASK_ENV=None, FLASK_DEBUG=None):
         assert get_secret_key() == "test-secret-key"
+
+
+def test_session_cookie_secure_defaults_true_in_production():
+    """Production fails closed to secure cookies when ALLOW_INSECURE_COOKIES is unset or empty."""
+    for value in (None, "", "   ", "false", "0"):
+        with env_override(
+            TESTING=None,
+            FLASK_ENV=None,
+            FLASK_DEBUG=None,
+            SESSION_COOKIE_SECURE=None,
+            ALLOW_INSECURE_COOKIES=value,
+        ):
+            assert get_session_cookie_secure() is True
+
+
+def test_session_cookie_secure_allows_explicit_insecure_opt_in_in_production():
+    """Production returns False only when ALLOW_INSECURE_COOKIES explicitly opts in."""
+    for value in ("true", "1", "yes", " TRUE "):
+        with env_override(
+            TESTING=None,
+            FLASK_ENV=None,
+            FLASK_DEBUG=None,
+            ALLOW_INSECURE_COOKIES=value,
+        ):
+            assert get_session_cookie_secure() is False
+
+
+def test_session_cookie_secure_ignores_session_cookie_secure_false_in_production():
+    """Production keeps secure cookies enabled when SESSION_COOKIE_SECURE=false lacks ALLOW_INSECURE_COOKIES."""
+    with env_override(
+        TESTING=None,
+        FLASK_ENV=None,
+        FLASK_DEBUG=None,
+        SESSION_COOKIE_SECURE="false",
+        ALLOW_INSECURE_COOKIES=None,
+    ):
+        assert get_session_cookie_secure() is True
+
+
+def test_session_cookie_secure_non_production_behavior():
+    """Non-production defaults to False and respects SESSION_COOKIE_SECURE=true."""
+    with env_override(TESTING="1", FLASK_ENV=None, FLASK_DEBUG=None, SESSION_COOKIE_SECURE=None):
+        assert get_session_cookie_secure() is False
+
+    with env_override(TESTING="1", FLASK_ENV=None, FLASK_DEBUG=None, SESSION_COOKIE_SECURE="true"):
+        assert get_session_cookie_secure() is True
 
 
 def test_deploy_rsync_can_never_delete_instance_media():

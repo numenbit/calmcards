@@ -13,10 +13,10 @@ spec:
   ingressClassName: traefik
   tls:
     - hosts:
-        - card.numenbit.com
+        - cards.numenbit.com
       secretName: calmcards-tls
   rules:
-    - host: card.numenbit.com
+    - host: cards.numenbit.com
       http:
         paths:
           - path: /

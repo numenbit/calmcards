@@ -14,4 +14,4 @@ data:
   TRUSTED_PROXY_COUNT: "1"
   ALLOW_INSECURE_COOKIES: "false"
   PREFERRED_URL_SCHEME: "https"
-  PUBLIC_BASE_URL: "https://card.numenbit.com"
+  PUBLIC_BASE_URL: "https://cards.numenbit.com"

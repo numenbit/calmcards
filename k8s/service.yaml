@@ -7,8 +7,6 @@ metadata:
     app.kubernetes.io/name: calmcards
 spec:
   type: ClusterIP
-  externalIPs:
-    - "5.78.80.1"
   ports:
     - name: http
       port: 80

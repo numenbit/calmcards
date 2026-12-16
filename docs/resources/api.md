@@ -49,6 +49,20 @@ curl -X PATCH "$CALMCARDS_URL/api/v1/cards/<card_uuid>.json" \
   -d '{"back":"Markdown **is supported**.","tags":["learning","markdown"]}'
 ```
 
+### Bulk import cards
+
+Send either a JSON array `[card, ...]` or `{"cards": [card, ...]}`:
+
+```bash
+curl -X POST "$CALMCARDS_URL/api/v1/cards/import.json" \
+  -H "Authorization: Bearer $CALMCARDS_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"cards":[{"card_uuid":"my-card-id","front":"What is spaced repetition?","back":"A review schedule that expands over time.","tags":["learning"]},{"front":"What is FSRS?","back":"Free Spaced Repetition Scheduler."}]}'
+# {"added": 1, "updated": 1, "skipped": 0, "total": 2}
+```
+
+Validation is atomic — any invalid entry returns `400` without partial writes. Matching `card_uuid` values update cards in place (preserving FSRS history), matching `front` text without a `card_uuid` match is skipped, and new cards are created.
+
 ### Get a card as Markdown
 
 ```bash
@@ -171,6 +185,7 @@ Approving creates a new named key that you can revoke from your profile.
 | ------ | ---- | ------- |
 | `GET` | `/api/v1/cards.json` | List cards with optional `search`, `tags`, `flagged`, `page`, `per_page` |
 | `POST` | `/api/v1/cards.json` | Create a card from JSON |
+| `POST` | `/api/v1/cards/import.json` | Bulk-import cards from JSON (upsert by `card_uuid`, skip duplicate fronts) |
 | `GET` | `/api/v1/cards/<card_uuid>.json` | Fetch one card as JSON |
 | `PATCH` | `/api/v1/cards/<card_uuid>.json` | Update card fields from JSON |
 | `DELETE` | `/api/v1/cards/<card_uuid>.json` | Delete a card |

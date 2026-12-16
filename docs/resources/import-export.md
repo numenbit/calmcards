@@ -59,6 +59,16 @@ When you include a `card_uuid`, re-uploading a file updates matching cards inste
 
 Workflow: export your cards (they'll include UUIDs), edit the JSON, re-upload. Cards without a UUID get one auto-generated.
 
+## Bulk API & Agent Skill
+
+For automated uploads, send the same JSON formats directly to [`POST /api/v1/cards/import.json`](/docs/api) with your Bearer API key from `/profile`.
+
+You can also install the public CalmCards Agent Skill to generate validated flashcard decks and upload files or folders from the command line:
+
+```bash
+npx skills add numenbit/calmcards --skill calmcards
+```
+
 ## Actions
 
 - [Upload cards](/cards/upload) — bulk-import a JSON file.

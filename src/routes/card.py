@@ -1,7 +1,6 @@
 """Card management routes."""
 import io
 import json
-import uuid
 from datetime import UTC
 
 from flask import (
@@ -15,9 +14,17 @@ from flask import (
     url_for,
 )
 from flask_login import current_user, login_required
-from sqlalchemy import bindparam, delete, func, or_, select, text
+from sqlalchemy import bindparam, delete, or_, select, text
 from sqlalchemy.orm import joinedload, selectinload
 
+from src.card_import import (
+    MAX_CARD_UUID_LENGTH,
+    ImportCardSpec,
+    get_or_create_tags,
+    normalize_card_tags,
+    sweep_orphan_tags,
+    upsert_card_spec,
+)
 from src.content.markdown import preprocess_markdown
 from src.extensions import db
 from src.models import Card, Review, ReviewMode, Tag
@@ -31,49 +38,6 @@ def _parse_tags_input(tags_string):
     if not tags_string:
         return []
     return [t.strip().lower() for t in tags_string.split(',') if t.strip()]
-
-
-def get_or_create_tags(user_id, tag_names):
-    """Get or create Tag objects for the given tag names. Returns a list of Tag instances."""
-    if not tag_names:
-        return []
-
-    # Retrieve all existing tags in a single query
-    existing_tags = Tag.query.filter(
-        Tag.user_id == user_id,
-        Tag.name.in_(tag_names)
-    ).all()
-
-    tags_by_name = {tag.name: tag for tag in existing_tags}
-
-    tags = []
-    new_tags = []
-
-    for name in tag_names:
-        if name in tags_by_name:
-            tags.append(tags_by_name[name])
-        else:
-            new_tag = Tag(name=name, user_id=user_id)
-            tags_by_name[name] = new_tag
-            new_tags.append(new_tag)
-            tags.append(new_tag)
-
-    if new_tags:
-        db.session.add_all(new_tags)
-        db.session.flush()
-
-    return tags
-
-
-def sweep_orphan_tags(user_id):
-    """Delete Tag rows for this user that no longer have any linked cards.
-    Call after card delete or after reassigning card.tags on an existing card."""
-    db.session.execute(
-        delete(Tag).where(
-            Tag.user_id == user_id,
-            ~Tag.cards.any(),
-        )
-    )
 
 
 def delete_cards_for_user(user_id, cards):
@@ -294,6 +258,7 @@ def upload_cards():
         new_cards_added = 0
         cards_updated = 0
         duplicates_skipped = 0
+        seen_added_fronts = set()
 
         for card_data in cards_data:
             if not isinstance(card_data, dict) or 'front' not in card_data or 'back' not in card_data:
@@ -308,63 +273,29 @@ def upload_cards():
             # Extract card_uuid if present
             card_uuid = card_data.get('card_uuid')
             if card_uuid:
-                card_uuid = str(card_uuid).strip()
-                if not card_uuid:
-                    card_uuid = None
-                elif len(card_uuid) > 36:
+                card_uuid = str(card_uuid).strip() or None
+                if card_uuid and len(card_uuid) > MAX_CARD_UUID_LENGTH:
                     flash(f'Error: card_uuid "{card_uuid[:20]}..." is too long (max 36 characters). Upload aborted.', 'error')
                     db.session.rollback()
                     return render_template('upload_cards.html')
 
-            # Extract tags from card data
-            card_tag_names = []
-            if 'tags' in card_data and isinstance(card_data['tags'], list):
-                card_tag_names = [str(t).strip().lower() for t in card_data['tags'] if str(t).strip()]
-            if 'category' in card_data and card_data['category']:
-                cat = str(card_data['category']).strip().lower()
-                if cat and cat not in card_tag_names:
-                    card_tag_names.append(cat)
-
-            existing_card = None
-
-            # Priority 1: Check for UUID match
-            if card_uuid:
-                existing_card = (Card.query
-                               .filter_by(user_id=current_user.id, card_uuid=card_uuid)
-                               .first())
-
-                if existing_card:
-                    existing_card.front = front
-                    existing_card.back = back
-                    if card_tag_names:
-                        existing_card.tags = get_or_create_tags(current_user.id, card_tag_names)
-                    cards_updated += 1
-                    continue
-
-            # Priority 2: Check for duplicate by front text
-            normalized_front = front.lower()
-            existing_card = (Card.query
-                           .filter_by(user_id=current_user.id)
-                           .filter(func.lower(func.trim(Card.front)) == normalized_front)
-                           .first())
-
-            if existing_card:
-                duplicates_skipped += 1
-            else:
-                if not card_uuid:
-                    card_uuid = str(uuid.uuid4())
-
-                new_card = Card(
-                    front=front,
-                    back=back,
-                    user_id=current_user.id,
-                    card_uuid=card_uuid
-                )
-                if card_tag_names:
-                    new_card.tags = get_or_create_tags(current_user.id, card_tag_names)
-                db.session.add(new_card)
+            card_tag_names, tags_provided = normalize_card_tags(card_data, strict=False)
+            spec = ImportCardSpec(
+                front=front,
+                back=back,
+                card_uuid=card_uuid,
+                tags=card_tag_names,
+                tags_provided=tags_provided,
+            )
+            outcome = upsert_card_spec(current_user.id, spec, seen_added_fronts=seen_added_fronts)
+            if outcome == 'added':
                 new_cards_added += 1
+            elif outcome == 'updated':
+                cards_updated += 1
+            else:
+                duplicates_skipped += 1
 
+        db.session.flush()
         sweep_orphan_tags(current_user.id)
         db.session.commit()
 

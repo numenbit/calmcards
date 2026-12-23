@@ -14,6 +14,13 @@ from fsrs import Rating
 from sqlalchemy.exc import IntegrityError
 
 from src.api_keys import find_user_for_api_key
+from src.card_import import (
+    CardImportError,
+    get_or_create_tags,
+    import_card_specs,
+    parse_bulk_import_cards,
+    sweep_orphan_tags,
+)
 from src.content.plain_text import hosted_image_hashes, markdown_to_plain_text, needs_browser
 from src.extensions import db, limiter
 from src.media import HASH_RE, InvalidImage, media_path
@@ -24,7 +31,7 @@ from src.routes.api._shared import (
     non_orphan_tags,
     request_api_key,
 )
-from src.routes.card import delete_cards_for_user, get_or_create_tags, sweep_orphan_tags
+from src.routes.card import delete_cards_for_user
 from src.routes.media import media_json, save_image, send_media
 from src.sanitize import sanitize_card_content
 from src.scheduling.due import select_due_cards
@@ -177,6 +184,22 @@ def create_card():
         return _error('card_uuid already exists', 409)
 
     return jsonify({'card': _serialize_card(card)}), 201
+
+
+@api_v1_bp.route('/cards/import.json', methods=['POST'])
+@limiter.limit('60 per minute')
+@api_key_required
+def import_cards_json():
+    """Bulk-import cards from JSON with atomic validation and UUID upsert."""
+    data = request.get_json(silent=True)
+    try:
+        specs = parse_bulk_import_cards(data)
+    except CardImportError as exc:
+        return _error(str(exc), 400)
+
+    summary = import_card_specs(g.api_user.id, specs)
+    db.session.commit()
+    return jsonify(summary.to_dict()), 200
 
 
 @api_v1_bp.route('/cards/<card_uuid>.json', methods=['GET'])
